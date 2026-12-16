@@ -17,7 +17,11 @@
       "expo-speech"
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "baseUrl": "/Krypton"
+    },
+    "web": {
+      "bundler": "metro"
     }
   }
 }
