@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "KRYPTON",
+    "slug": "krypton-ai",
+    "scheme": "krypton",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.stalinvismay.krypton",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-speech"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
