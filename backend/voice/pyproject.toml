@@ -1,0 +1,12 @@
+[project]
+name = "krypton-voice"
+version = "0.1.0"
+description = "KRYPTON real-time voice agent using Pipecat and Gemini Live"
+requires-python = ">=3.11"
+dependencies = [
+  "pipecat-ai[google,webrtc]>=0.0.105",
+  "python-dotenv>=1.0.1",
+]
+
+[tool.uv]
+package = false
