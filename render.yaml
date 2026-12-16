@@ -16,8 +16,10 @@ services:
         value: meta/llama-3.3-70b-instruct
       - key: GEMINI_MODEL
         value: gemini-4-hydrogen
-      - key: APP_ORIGIN
-        value: "*"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
       - key: NVIDIA_API_KEY
         sync: false
       - key: GEMINI_API_KEY
