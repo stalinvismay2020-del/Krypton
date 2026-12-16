@@ -261,6 +261,7 @@ export default function HomeScreen() {
         <KeyboardAvoidingView style={styles.authPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={styles.logo}><Text style={styles.logoText}>K</Text></View>
           <Text style={styles.brandLarge}>KRYPTON</Text>
+          <KryptonMascot state="idle" />
           <Text style={styles.authTitle}>{authMode === "signin" ? "Welcome back" : "Create your account"}</Text>
           <Text style={styles.authSubtitle}>Your personal AI workspace.</Text>
           <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor="#777B89" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} style={styles.authInput} />
