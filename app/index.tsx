@@ -16,6 +16,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { sendChat, type ChatMessage } from "../lib/api";
+import KryptonMascot from "../KryptonMascot";
 
 type Message = ChatMessage & { id: string; created_at?: string };
 
@@ -291,6 +292,7 @@ export default function HomeScreen() {
 
         <View style={styles.hero}>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
+          <KryptonMascot state={busy ? "thinking" : "idle"} />
           <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
           <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
         </View>
