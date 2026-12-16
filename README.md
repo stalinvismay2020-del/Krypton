@@ -45,6 +45,18 @@ Keep provider keys out of the Android app, GitHub source, and all `EXPO_PUBLIC_*
 
 Set `EXPO_PUBLIC_KRYPTON_API_URL` to the backend's HTTPS URL before building the app.
 
+## Public API integrations
+
+The [public-apis directory](https://github.com/public-apis/public-apis) is a catalogue of third-party APIs, not a hosted API account or a single service. KRYPTON's first adapter is live weather through [OpenWeatherMap](https://openweathermap.org/api). The backend exposes:
+
+- `GET /v1/tools` — lists available tool adapters and configuration status.
+- `GET /v1/tools/weather?city=Bengaluru` — fetches current weather in metric units.
+- Chat requests such as `What's the weather in Bengaluru?` automatically retrieve weather context when the key is configured.
+
+Set `OPENWEATHER_API_KEY` in the backend host's private secret manager. Never put it in the Android app, an `EXPO_PUBLIC_*` variable, or GitHub source. OpenWeatherMap's standard self-service use is under ODbL and requires attribution; see its [licensing guide](https://openweathermap.org/guide). Free-tier quotas and current account eligibility must be checked in the provider dashboard. Weather responses are live third-party data and are not guaranteed.
+
+Run backend unit tests with `npm test` from the `backend` directory.
+
 ## Pipecat voice service
 ```bash
 cd backend/voice
