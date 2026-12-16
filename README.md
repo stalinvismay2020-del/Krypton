@@ -4,19 +4,20 @@ Android-first personal AI assistant.
 
 **Founder:** Stalinvismay  
 **Application:** Expo + React Native + TypeScript  
-**Main AI:** Google Gemini 4 Hydrogen  
+**Text AI primary:** NVIDIA NIM  
+**Text AI fallback:** Google Gemini  
 **Live voice:** Pipecat + Gemini Live  
 **Offline speech candidate:** sherpa-onnx for Android
 
 ## Project status
 
-The Android chat scaffold, Gemini chat-provider integration, Pipecat Gemini Live pipeline, and protected Small WebRTC signaling routes are committed. This is still a development scaffold: dependencies have not been installed, automated tests have not been run, services have not been deployed, and no APK has been built or device-tested.
+The Android chat scaffold, dual-provider text API (NVIDIA primary with Gemini fallback), Pipecat Gemini Live pipeline, and protected Small WebRTC signaling routes are committed. This is still a development scaffold: dependencies have not been installed, automated tests have not been run, services have not been deployed, and no APK has been built or device-tested.
 
 ## Requirements
 - Node.js 24+
 - Python 3.11+ and uv for the voice service
 - Android SDK / native Android build environment for a device build
-- Gemini API key stored only as a backend secret
+- NVIDIA and/or Gemini API key stored only as backend secrets
 
 ## App setup
 ```bash
@@ -36,9 +37,13 @@ npm install
 cp .env.example .env
 npm start
 ```
-Set GEMINI_API_KEY in the backend environment. The default text model is gemini-4-hydrogen. Keep provider keys out of the Android app and all EXPO_PUBLIC_* variables.
+Set `NVIDIA_API_KEY` in the backend environment to enable NVIDIA NIM. The default model is `meta/llama-3.3-70b-instruct` and the default primary provider is NVIDIA. If NVIDIA is unavailable and `GEMINI_API_KEY` is configured, the backend tries Gemini as a fallback. Set `KRYPTON_PRIMARY_PROVIDER=gemini` to reverse the order.
 
-Set EXPO_PUBLIC_KRYPTON_API_URL to the backend's HTTPS URL before building the app.
+NVIDIA NIM uses an OpenAI-compatible chat completions endpoint at `https://integrate.api.nvidia.com/v1/chat/completions`. Model access and free-tier quotas depend on the NVIDIA account and model availability; do not assume unlimited free usage.
+
+Keep provider keys out of the Android app, GitHub source, and all `EXPO_PUBLIC_*` variables. Store them only in the backend host's private secret manager. Rotate any key that has been pasted into chat or committed publicly.
+
+Set `EXPO_PUBLIC_KRYPTON_API_URL` to the backend's HTTPS URL before building the app.
 
 ## Pipecat voice service
 ```bash
@@ -55,7 +60,7 @@ See [android/sherpa-onnx/README.md](android/sherpa-onnx/README.md). The Kotlin b
 
 ## Current scope
 - Existing text chat UI and in-session conversation state
-- Node API connected to Gemini using the Google GenAI SDK
+- Node API connected to NVIDIA NIM with Gemini fallback
 - Pipecat Gemini Live pipeline and protected signaling server
 - Offline sherpa-onnx integration plan
 - No account system, short-lived voice-token broker, native Android voice bridge, persistent cloud memory, offline speech module, public deployment, or APK release yet
