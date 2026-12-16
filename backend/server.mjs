@@ -90,7 +90,27 @@ async function askGemini(messages, toolContext = null) {
   return { answer, provider: "gemini", model: GEMINI_MODEL };
 }
 
-app.get("/v1/tools", (_req, res) => {\n  res.json({\n    tools: [\n      { id: "weather", name: "Live weather", provider: "OpenWeatherMap", configured: Boolean(process.env.OPENWEATHER_API_KEY), endpoint: "/v1/tools/weather?city=YOUR_CITY" },\n    ],\n    catalog: "https://github.com/public-apis/public-apis",\n  });\n});\n\napp.get("/v1/tools/weather", async (req, res) => {\n  const city = typeof req.query.city === "string" ? req.query.city.trim() : "";\n  if (!city || city.length > 80) return res.status(400).json({ error: "Provide a city name up to 80 characters." });\n  try {\n    return res.json(await fetchWeatherByCity(city));\n  } catch (error) {\n    const status = Number.isInteger(error?.statusCode) ? error.statusCode : 502;\n    return res.status(status).json({ error: error instanceof Error ? error.message : "Weather lookup failed." });\n  }\n});\n\napp.get("/health", (_req, res) => {
+app.get("/v1/tools", (_req, res) => {
+  res.json({
+    tools: [
+      { id: "weather", name: "Live weather", provider: "OpenWeatherMap", configured: Boolean(process.env.OPENWEATHER_API_KEY), endpoint: "/v1/tools/weather?city=YOUR_CITY" },
+    ],
+    catalog: "https://github.com/public-apis/public-apis",
+  });
+});
+
+app.get("/v1/tools/weather", async (req, res) => {
+  const city = typeof req.query.city === "string" ? req.query.city.trim() : "";
+  if (!city || city.length > 80) return res.status(400).json({ error: "Provide a city name up to 80 characters." });
+  try {
+    return res.json(await fetchWeatherByCity(city));
+  } catch (error) {
+    const status = Number.isInteger(error?.statusCode) ? error.statusCode : 502;
+    return res.status(status).json({ error: error instanceof Error ? error.message : "Weather lookup failed." });
+  }
+});
+
+app.get("/health", (_req, res) => {
   const nvidiaConfigured = Boolean(process.env.NVIDIA_API_KEY);
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
   res.json({
@@ -113,7 +133,9 @@ app.post("/v1/chat/completions", async (req, res) => {
     ? [askGemini, askNvidia]
     : [askNvidia, askGemini];
 
-  let lastError;
+  const lastUserMessage = [...validated.messages].reverse().find((message) => message.role === "user");
+  const toolContext = lastUserMessage ? await getWeatherContext(lastUserMessage.content) : null;
+
   for (const providerCall of providers) {
     try {
       const result = await providerCall(validated.messages, toolContext);
@@ -123,7 +145,6 @@ app.post("/v1/chat/completions", async (req, res) => {
         model: result.model,
       });
     } catch (error) {
-      lastError = error;
       console.error("KRYPTON provider request failed:", error instanceof Error ? error.message : "Unknown error");
     }
   }
