@@ -4,16 +4,16 @@ const WEATHER_ENDPOINT = "https://api.openweathermap.org/data/2.5/weather";
 export function parseWeatherIntent(text) {
   if (typeof text !== "string") return null;
   const match = text.match(
-    /\\b(?:weather|temperature|forecast)(?:\\s+like)?\\s+(?:in|at|for)\\s+([^?!.]+?)(?:\\s+(?:today|now|right now|currently))?\\s*[?!.]*$/i,
+    /\b(?:weather|temperature|forecast)(?:\s+like)?\s+(?:in|at|for)\s+([^?!.]+?)(?:\s+(?:today|now|right now|currently))?\s*[?!.]*$/i,
   );
   if (!match) return null;
 
   const city = match[1]
     .trim()
-    .replace(/\\s+(?:today|now|right now|currently)$/i, "")
-    .replace(/\\s+/g, " ");
+    .replace(/\s+(?:today|now|right now|currently)$/i, "")
+    .replace(/\s+/g, " ");
 
-  if (!city || city.length > 80 || !/^[\\p{L}\\p{M}0-9 .,'-]+$/u.test(city)) {
+  if (!city || city.length > 80 || !/^[\p{L}\p{M}0-9 .,'-]+$/u.test(city)) {
     return null;
   }
   return city;
