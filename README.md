@@ -10,7 +10,7 @@ Android-first personal AI assistant.
 
 ## Project status
 
-The Android chat scaffold, Gemini chat-provider integration, and Pipecat Gemini Live pipeline core are committed. This is still a development scaffold: dependencies have not been installed, automated tests have not been run, services have not been deployed, and no APK has been built or device-tested.
+The Android chat scaffold, Gemini chat-provider integration, Pipecat Gemini Live pipeline, and protected Small WebRTC signaling routes are committed. This is still a development scaffold: dependencies have not been installed, automated tests have not been run, services have not been deployed, and no APK has been built or device-tested.
 
 ## Requirements
 - Node.js 24+
@@ -45,9 +45,10 @@ Set EXPO_PUBLIC_KRYPTON_API_URL to the backend's HTTPS URL before building the a
 cd backend/voice
 uv sync
 cp .env.example .env
-# Add GEMINI_API_KEY to the private environment
+# Set GEMINI_API_KEY and a private KRYPTON_VOICE_ACCESS_TOKEN
+uv run uvicorn server:app --host 0.0.0.0 --port 8765
 ```
-The committed bot.py contains the Pipecat + Gemini Live pipeline core. The authenticated session-start/signaling endpoint and native Android bridge still need implementation. See [backend/voice/README.md](backend/voice/README.md).
+The service has protected `POST /api/offer` and `PATCH /api/offer` signaling routes. Its bearer token is for private development only; never place it in the APK. See [backend/voice/README.md](backend/voice/README.md).
 
 ## Offline speech
 See [android/sherpa-onnx/README.md](android/sherpa-onnx/README.md). The Kotlin bridge and model assets have not been added yet.
@@ -55,9 +56,9 @@ See [android/sherpa-onnx/README.md](android/sherpa-onnx/README.md). The Kotlin b
 ## Current scope
 - Existing text chat UI and in-session conversation state
 - Node API connected to Gemini using the Google GenAI SDK
-- Pipecat Gemini Live voice pipeline core
+- Pipecat Gemini Live pipeline and protected signaling server
 - Offline sherpa-onnx integration plan
-- No account system, persistent cloud memory, voice-session signaling endpoint, offline speech module, public deployment, or APK release yet
+- No account system, short-lived voice-token broker, native Android voice bridge, persistent cloud memory, offline speech module, public deployment, or APK release yet
 
 ## Security before public launch
-The API currently has rate limiting but no user authentication or per-user quotas. Do not expose it as a public service until authentication, usage limits, origin restrictions and monitoring are added. Keep all provider credentials in the backend host's secret manager.
+The APIs need real user authentication, per-user quotas, usage limits, origin restrictions and monitoring before public exposure. The shared voice bearer token is not production authentication and must never be shipped in the app. Keep all provider credentials in the backend host's secret manager.
