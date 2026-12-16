@@ -101,3 +101,16 @@ Backend tests:
     npm test
 
 The GitHub Actions workflow also runs the app TypeScript check. These checks do not verify live provider credentials, Supabase configuration, live API quotas, real-time voice, or a physical Android APK.
+
+## Android APK cloud build
+
+An EAS preview APK workflow is included at **Actions → Android APK build → Run workflow**.
+
+Before starting it:
+1. Create or sign in to an Expo account and link this repository/project to the Expo project using EAS project setup.
+2. Add an Expo access token as a GitHub Actions repository secret named `EXPO_TOKEN`.
+3. Add the app's three `EXPO_PUBLIC_*` variables to the EAS build environment for the selected preview profile.
+4. Add the backend secrets to the backend host separately; never add provider secrets to the Android build environment.
+5. Start the manual workflow and wait for EAS to finish. The workflow submits a cloud build; it does not create an APK until the Expo project is linked and the required configuration is present.
+
+The first EAS project linking step needs an Expo account and a project ID. The repository does not contain a fabricated project ID or token. A free EAS quota may be limited and can change; no paid plan is required by this workflow configuration.
