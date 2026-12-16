@@ -57,6 +57,12 @@ Set `OPENWEATHER_API_KEY` in the backend host's private secret manager. Never pu
 
 Run backend unit tests with `npm test` from the `backend` directory.
 
+## Preview backend deployment (Render)
+
+A Render Blueprint is included at the repository root as `render.yaml`. It defines a free Node web service for development previews. In Render, create a Blueprint Instance from this repository and select the `feature/public-api-weather` branch while reviewing this pull request. Enter provider keys only in Render's private environment-variable settings when prompted.
+
+The Render free web service is for testing, not production: it may spin down after 15 minutes without traffic and take about a minute to wake. Do not use it for a reliability-sensitive public launch. See [Render's free instance limitations](https://render.com/docs/free).
+
 ## Pipecat voice service
 ```bash
 cd backend/voice
