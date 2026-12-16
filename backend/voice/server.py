@@ -45,7 +45,9 @@ def require_voice_access(authorization: str | None) -> None:
 
 
 def _task_finished(pc_id: str, task: asyncio.Task) -> None:
-    active_tasks.pop(pc_id, None)
+    # A cancelled older task must not remove a newer task for the same peer ID.
+    if active_tasks.get(pc_id) is task:
+        active_tasks.pop(pc_id, None)
     try:
         task.result()
     except asyncio.CancelledError:
