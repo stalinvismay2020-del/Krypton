@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -12,35 +12,225 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Speech from "expo-speech";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { Session, User } from "@supabase/supabase-js";
+import { supabase, supabaseConfigured } from "../lib/supabase";
 import { sendChat, type ChatMessage } from "../lib/api";
 
-type Message = ChatMessage & { id: string };
+type Message = ChatMessage & { id: string; created_at?: string };
 
 export default function HomeScreen() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content: "KRYPTON online. What would you like to work on?",
-    },
-  ]);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+
+  const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [providerLabel, setProviderLabel] = useState("");
+  const [historyReady, setHistoryReady] = useState(false);
+  const conversationId = useRef<string | null>(null);
+  const userRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!mounted) return;
+      if (sessionError) setAuthError(sessionError.message);
+      setSession(data.session);
+      setAuthReady(true);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+    });
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadHistory() {
+      const user = session?.user;
+      userRef.current = user || null;
+      conversationId.current = null;
+      setHistoryReady(false);
+      if (!user) {
+        setMessages([]);
+        setHistoryReady(true);
+        return;
+      }
+
+      const localKey = `krypton:messages:${user.id}`;
+      let localMessages: Message[] = [];
+      try {
+        const stored = await AsyncStorage.getItem(localKey);
+        if (stored) localMessages = JSON.parse(stored);
+      } catch {
+        localMessages = [];
+      }
+
+      try {
+        const { data: conversation, error: conversationError } = await supabase
+          .from("krypton_conversations")
+          .select("id")
+          .eq("user_id", user.id)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (conversationError) throw conversationError;
+
+        if (conversation?.id) {
+          conversationId.current = conversation.id;
+          const { data: rows, error: messagesError } = await supabase
+            .from("krypton_messages")
+            .select("id, role, content, created_at")
+            .eq("conversation_id", conversation.id)
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: true })
+            .limit(100);
+          if (messagesError) throw messagesError;
+          if (!cancelled && rows?.length) {
+            setMessages(rows.map((row) => ({
+              id: row.id,
+              role: row.role as Message["role"],
+              content: row.content,
+              created_at: row.created_at,
+            })));
+            setHistoryReady(true);
+            return;
+          }
+        }
+      } catch {
+        // The local copy remains usable while the owner applies the SQL schema.
+      }
+
+      if (!cancelled) setMessages(localMessages.length ? localMessages : [{
+        id: "welcome",
+        role: "assistant",
+        content: "KRYPTON online. What would you like to work on?",
+      }]);
+      setHistoryReady(true);
+    }
+    loadHistory();
+    return () => { cancelled = true; };
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (!session?.user || !historyReady) return;
+    AsyncStorage.setItem(
+      `krypton:messages:${session.user.id}`,
+      JSON.stringify(messages.slice(-100)),
+    ).catch(() => setError("This device could not save the latest local chat history."));
+  }, [messages, session?.user.id, historyReady]);
+
+  async function ensureConversation(user: User): Promise<string> {
+    if (conversationId.current) return conversationId.current;
+    const { data, error: createError } = await supabase
+      .from("krypton_conversations")
+      .insert({ user_id: user.id, title: "KRYPTON conversation" })
+      .select("id")
+      .single();
+    if (createError || !data?.id) throw createError || new Error("Could not create a conversation.");
+    conversationId.current = data.id;
+    return data.id;
+  }
+
+  async function saveCloudMessage(user: User, role: Message["role"], content: string) {
+    const id = await ensureConversation(user);
+    const { error: saveError } = await supabase.from("krypton_messages").insert({
+      conversation_id: id,
+      user_id: user.id,
+      role,
+      content,
+    });
+    if (saveError) throw saveError;
+    await supabase.from("krypton_conversations")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", user.id);
+  }
+
+  async function submitAuth() {
+    if (!supabaseConfigured) {
+      setAuthError("Add the Supabase project URL and publishable key to the app environment before signing in.");
+      return;
+    }
+    if (!email.trim() || !password) {
+      setAuthError("Enter your email and password.");
+      return;
+    }
+    if (authMode === "signup" && password.length < 8) {
+      setAuthError("Use a password with at least 8 characters.");
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      if (authMode === "signup") {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (signUpError) throw signUpError;
+        if (!data.session) {
+          setAuthNotice("Account created. Check your email for confirmation, then return here and sign in.");
+          setAuthMode("signin");
+        }
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInError) throw signInError;
+      }
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : "Sign-in failed.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   async function submit() {
     const text = draft.trim();
-    if (!text || busy) return;
+    const currentSession = session;
+    if (!text || busy || !currentSession) return;
 
-    const next: Message[] = [...messages, { id: String(Date.now()), role: "user", content: text }];
+    const userMessage: Message = { id: `local-${Date.now()}`, role: "user", content: text };
+    const next = [...messages, userMessage];
     setMessages(next);
     setDraft("");
     setError("");
+    setProviderLabel("");
     setBusy(true);
 
     try {
-      const answer = await sendChat(next.map(({ role, content }) => ({ role, content })));
-      setMessages([...next, { id: String(Date.now() + 1), role: "assistant", content: answer }]);
+      try {
+        await saveCloudMessage(currentSession.user, "user", text);
+      } catch {
+        setError("Cloud history is not connected yet. This chat is still saved on this device.");
+      }
+      const result = await sendChat(
+        next.map(({ role, content }) => ({ role, content })),
+        currentSession.access_token,
+      );
+      const answer: Message = { id: `local-${Date.now() + 1}`, role: "assistant", content: result.answer };
+      setMessages((current) => [...current, answer]);
+      setProviderLabel(result.provider ? `${result.provider.toUpperCase()} · ${result.model || ""}` : "");
+      try {
+        await saveCloudMessage(currentSession.user, "assistant", result.answer);
+        setError("");
+      } catch {
+        setError("Reply received. Cloud history is not connected; this chat is saved locally.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -48,35 +238,64 @@ export default function HomeScreen() {
     }
   }
 
+  async function signOut() {
+    Speech.stop();
+    await supabase.auth.signOut();
+    conversationId.current = null;
+    setMessages([]);
+  }
+
   function speak(text: string) {
     Speech.stop();
     Speech.speak(text, { language: "en-IN", rate: 0.96 });
   }
 
+  if (!authReady) {
+    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color="#A88BFF" /><Text style={styles.muted}>Starting KRYPTON…</Text></View></SafeAreaView>;
+  }
+
+  if (!session) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <KeyboardAvoidingView style={styles.authPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={styles.logo}><Text style={styles.logoText}>K</Text></View>
+          <Text style={styles.brandLarge}>KRYPTON</Text>
+          <Text style={styles.authTitle}>{authMode === "signin" ? "Welcome back" : "Create your account"}</Text>
+          <Text style={styles.authSubtitle}>Your personal AI workspace.</Text>
+          <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor="#777B89" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} style={styles.authInput} />
+          <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#777B89" secureTextEntry autoCapitalize="none" style={styles.authInput} />
+          {authError ? <Text style={styles.error}>{authError}</Text> : null}
+          {authNotice ? <Text style={styles.notice}>{authNotice}</Text> : null}
+          <Pressable onPress={submitAuth} disabled={authBusy} style={[styles.authButton, authBusy && styles.sendDisabled]}>
+            {authBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.authButtonText}>{authMode === "signin" ? "SIGN IN" : "CREATE ACCOUNT"}</Text>}
+          </Pressable>
+          <Pressable onPress={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthError(""); setAuthNotice(""); }} style={styles.switchAuth}>
+            <Text style={styles.switchAuthText}>{authMode === "signin" ? "New to KRYPTON? Create an account" : "Already have an account? Sign in"}</Text>
+          </Pressable>
+          <Text style={styles.footer}>Your provider keys are never stored in this app.</Text>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
+      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={styles.header}>
           <View style={styles.brandRow}>
-            <View style={styles.logo}><Text style={styles.logoText}>K</Text></View>
-            <View>
-              <Text style={styles.brand}>KRYPTON</Text>
-              <Text style={styles.status}>PERSONAL AI · V1</Text>
-            </View>
+            <View style={styles.logoSmall}><Text style={styles.logoText}>K</Text></View>
+            <View><Text style={styles.brand}>KRYPTON</Text><Text style={styles.status}>PERSONAL AI · V1</Text></View>
           </View>
-          <View style={styles.online}><View style={styles.dot} /><Text style={styles.onlineText}>READY</Text></View>
+          <Pressable onPress={signOut} style={styles.signOut}><Text style={styles.signOutText}>SIGN OUT</Text></Pressable>
         </View>
 
         <View style={styles.hero}>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
-          <Text style={styles.title}>What can I help{ "\n" }you build today?</Text>
+          <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
           <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
         </View>
 
+        {!historyReady ? <View style={styles.loadingRow}><ActivityIndicator color="#A88BFF" /><Text style={styles.muted}>Loading your conversations…</Text></View> : null}
         <FlatList
           style={styles.list}
           contentContainerStyle={styles.messages}
@@ -87,27 +306,15 @@ export default function HomeScreen() {
               <Text style={styles.role}>{item.role === "user" ? "YOU" : "KRYPTON"}</Text>
               <Text style={styles.message}>{item.content}</Text>
               {item.role === "assistant" && item.id !== "welcome" ? (
-                <Pressable onPress={() => speak(item.content)} style={styles.speak}>
-                  <Text style={styles.speakText}>▶  SPEAK</Text>
-                </Pressable>
+                <Pressable onPress={() => speak(item.content)} style={styles.speak}><Text style={styles.speakText}>▶  SPEAK</Text></Pressable>
               ) : null}
             </View>
           )}
         />
-
+        {providerLabel ? <Text style={styles.provider}>{providerLabel}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.composer}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="Message KRYPTON..."
-            placeholderTextColor="#777B89"
-            multiline
-            maxLength={8000}
-            style={styles.input}
-            editable={!busy}
-            onSubmitEditing={submit}
-          />
+          <TextInput value={draft} onChangeText={setDraft} placeholder="Message KRYPTON…" placeholderTextColor="#777B89" multiline maxLength={8000} style={styles.input} editable={!busy} />
           <Pressable onPress={submit} disabled={busy || !draft.trim()} style={[styles.send, (busy || !draft.trim()) && styles.sendDisabled]}>
             {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.sendText}>↑</Text>}
           </Pressable>
@@ -120,16 +327,26 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#08090D" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  authPage: { flex: 1, justifyContent: "center", paddingHorizontal: 26 },
+  logo: { width: 54, height: 54, borderRadius: 18, backgroundColor: "#6D3CF5", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 12 },
+  logoSmall: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#6D3CF5", alignItems: "center", justifyContent: "center" },
+  logoText: { color: "#FFFFFF", fontSize: 25, fontWeight: "900" },
+  brandLarge: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 4, textAlign: "center" },
+  authTitle: { color: "#FFFFFF", fontSize: 25, fontWeight: "800", textAlign: "center", marginTop: 42 },
+  authSubtitle: { color: "#9699A8", fontSize: 13, textAlign: "center", marginTop: 8, marginBottom: 26 },
+  authInput: { color: "#FFFFFF", backgroundColor: "#151720", borderColor: "#343746", borderWidth: 1, borderRadius: 14, padding: 15, fontSize: 14, marginTop: 12 },
+  authButton: { height: 52, borderRadius: 15, backgroundColor: "#754BFA", alignItems: "center", justifyContent: "center", marginTop: 18 },
+  authButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900", letterSpacing: 1.5 },
+  switchAuth: { padding: 16, alignItems: "center" },
+  switchAuthText: { color: "#B7A2FF", fontSize: 12 },
   container: { flex: 1, paddingHorizontal: 18 },
   header: { height: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#20222B" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 11 },
-  logo: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#6D3CF5", alignItems: "center", justifyContent: "center" },
-  logoText: { color: "#FFFFFF", fontSize: 23, fontWeight: "900" },
   brand: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", letterSpacing: 2 },
   status: { color: "#85899A", fontSize: 9, letterSpacing: 1.6, marginTop: 3 },
-  online: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 5, backgroundColor: "#63D7A0" },
-  onlineText: { color: "#A6ACBA", fontSize: 10, letterSpacing: 1 },
+  signOut: { padding: 9 },
+  signOutText: { color: "#A88BFF", fontSize: 9, letterSpacing: 1, fontWeight: "800" },
   hero: { paddingTop: 27, paddingBottom: 16 },
   eyebrow: { color: "#A88BFF", fontSize: 9, letterSpacing: 2, fontWeight: "700" },
   title: { color: "#F6F5FA", fontSize: 31, fontWeight: "800", lineHeight: 38, marginTop: 10 },
@@ -149,5 +366,9 @@ const styles = StyleSheet.create({
   sendDisabled: { opacity: 0.4 },
   sendText: { color: "#FFFFFF", fontSize: 25, fontWeight: "700", marginTop: -3 },
   error: { color: "#FF9292", fontSize: 12, marginTop: 8 },
+  notice: { color: "#8EDBB2", fontSize: 12, marginTop: 12, textAlign: "center" },
+  provider: { color: "#85899A", fontSize: 9, marginTop: 4, letterSpacing: 1 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
+  muted: { color: "#9699A8", fontSize: 12 },
   footer: { color: "#686D7C", fontSize: 9, textAlign: "center", paddingVertical: 10 },
 });
