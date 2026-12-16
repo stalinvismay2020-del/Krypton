@@ -13,8 +13,7 @@
       "edgeToEdgeEnabled": true
     },
     "plugins": [
-      "expo-router",
-      "expo-speech"
+      "expo-router"
     ],
     "experiments": {
       "typedRoutes": true,
