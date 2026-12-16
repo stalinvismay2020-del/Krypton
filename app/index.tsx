@@ -292,7 +292,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.hero}>
-          <View style={styles.mascotHero}><KryptonMascot size={116} state={busy ? "thinking" : "idle"} /></View>
+          <View style={styles.mascotHero}><KryptonMascot state={busy ? "thinking" : "idle"} /></View>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
           <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
           <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
