@@ -2,6 +2,15 @@ name: Android APK build
 
 on:
   workflow_dispatch:
+    inputs:
+      app_branch:
+        description: "KRYPTON app branch to build"
+        required: true
+        type: choice
+        default: feature/public-api-weather
+        options:
+          - feature/public-api-weather
+          - main
 
 jobs:
   build-preview-apk:
@@ -9,6 +18,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.app_branch }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
