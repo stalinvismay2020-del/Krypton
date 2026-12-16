@@ -16,7 +16,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { sendChat, type ChatMessage } from "../lib/api";
-import { KryptonMascot } from "../components/KryptonMascot";
 import KryptonMascot from "../KryptonMascot";
 
 type Message = ChatMessage & { id: string; created_at?: string };
@@ -253,21 +252,20 @@ export default function HomeScreen() {
   }
 
   if (!authReady) {
-    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color="#A88BFF" /><Text style={styles.muted}>Starting KRYPTON…</Text></View></SafeAreaView>;
+    return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color="#E7B84B" /><Text style={styles.muted}>Starting KRYPTON…</Text></View></SafeAreaView>;
   }
 
   if (!session) {
     return (
       <SafeAreaView style={styles.safe}>
         <KeyboardAvoidingView style={styles.authPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <KryptonMascot size={142} state="idle" />
           <View style={styles.logo}><Text style={styles.logoText}>K</Text></View>
           <Text style={styles.brandLarge}>KRYPTON</Text>
           <KryptonMascot state="idle" />
           <Text style={styles.authTitle}>{authMode === "signin" ? "Welcome back" : "Create your account"}</Text>
           <Text style={styles.authSubtitle}>Your personal AI workspace.</Text>
-          <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor="#777B89" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} style={styles.authInput} />
-          <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#777B89" secureTextEntry autoCapitalize="none" style={styles.authInput} />
+          <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor="#95876B" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} style={styles.authInput} />
+          <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor="#95876B" secureTextEntry autoCapitalize="none" style={styles.authInput} />
           {authError ? <Text style={styles.error}>{authError}</Text> : null}
           {authNotice ? <Text style={styles.notice}>{authNotice}</Text> : null}
           <Pressable onPress={submitAuth} disabled={authBusy} style={[styles.authButton, authBusy && styles.sendDisabled]}>
@@ -296,12 +294,11 @@ export default function HomeScreen() {
         <View style={styles.hero}>
           <View style={styles.mascotHero}><KryptonMascot size={116} state={busy ? "thinking" : "idle"} /></View>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
-          <KryptonMascot state={busy ? "thinking" : "idle"} />
           <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
           <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
         </View>
 
-        {!historyReady ? <View style={styles.loadingRow}><ActivityIndicator color="#A88BFF" /><Text style={styles.muted}>Loading your conversations…</Text></View> : null}
+        {!historyReady ? <View style={styles.loadingRow}><ActivityIndicator color="#E7B84B" /><Text style={styles.muted}>Loading your conversations…</Text></View> : null}
         <FlatList
           style={styles.list}
           contentContainerStyle={styles.messages}
@@ -320,7 +317,7 @@ export default function HomeScreen() {
         {providerLabel ? <Text style={styles.provider}>{providerLabel}</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.composer}>
-          <TextInput value={draft} onChangeText={setDraft} placeholder="Message KRYPTON…" placeholderTextColor="#777B89" multiline maxLength={8000} style={styles.input} editable={!busy} />
+          <TextInput value={draft} onChangeText={setDraft} placeholder="Message KRYPTON…" placeholderTextColor="#95876B" multiline maxLength={8000} style={styles.input} editable={!busy} />
           <Pressable onPress={submit} disabled={busy || !draft.trim()} style={[styles.send, (busy || !draft.trim()) && styles.sendDisabled]}>
             {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.sendText}>↑</Text>}
           </Pressable>
@@ -332,50 +329,50 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#08090D" },
+  safe: { flex: 1, backgroundColor: "#090806" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
   authPage: { flex: 1, justifyContent: "center", paddingHorizontal: 26 },
-  logo: { width: 54, height: 54, borderRadius: 18, backgroundColor: "#6D3CF5", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 12 },
-  logoSmall: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#6D3CF5", alignItems: "center", justifyContent: "center" },
+  logo: { width: 54, height: 54, borderRadius: 18, backgroundColor: "#8B641D", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 12 },
+  logoSmall: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#8B641D", alignItems: "center", justifyContent: "center" },
   logoText: { color: "#FFFFFF", fontSize: 25, fontWeight: "900" },
   brandLarge: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", letterSpacing: 4, textAlign: "center" },
   authTitle: { color: "#FFFFFF", fontSize: 25, fontWeight: "800", textAlign: "center", marginTop: 42 },
-  authSubtitle: { color: "#9699A8", fontSize: 13, textAlign: "center", marginTop: 8, marginBottom: 26 },
-  authInput: { color: "#FFFFFF", backgroundColor: "#151720", borderColor: "#343746", borderWidth: 1, borderRadius: 14, padding: 15, fontSize: 14, marginTop: 12 },
-  authButton: { height: 52, borderRadius: 15, backgroundColor: "#754BFA", alignItems: "center", justifyContent: "center", marginTop: 18 },
+  authSubtitle: { color: "#B9AD91", fontSize: 13, textAlign: "center", marginTop: 8, marginBottom: 26 },
+  authInput: { color: "#FFFFFF", backgroundColor: "#15130E", borderColor: "#554321", borderWidth: 1, borderRadius: 14, padding: 15, fontSize: 14, marginTop: 12 },
+  authButton: { height: 52, borderRadius: 15, backgroundColor: "#B8892E", alignItems: "center", justifyContent: "center", marginTop: 18 },
   authButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900", letterSpacing: 1.5 },
   switchAuth: { padding: 16, alignItems: "center" },
-  switchAuthText: { color: "#B7A2FF", fontSize: 12 },
+  switchAuthText: { color: "#F2D58A", fontSize: 12 },
   container: { flex: 1, paddingHorizontal: 18 },
-  header: { height: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#20222B" },
+  header: { height: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#332A18" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   brand: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", letterSpacing: 2 },
-  status: { color: "#85899A", fontSize: 9, letterSpacing: 1.6, marginTop: 3 },
+  status: { color: "#A99B7D", fontSize: 9, letterSpacing: 1.6, marginTop: 3 },
   signOut: { padding: 9 },
-  signOutText: { color: "#A88BFF", fontSize: 9, letterSpacing: 1, fontWeight: "800" },
+  signOutText: { color: "#E7B84B", fontSize: 9, letterSpacing: 1, fontWeight: "800" },
   hero: { paddingTop: 12, paddingBottom: 16 },
   mascotHero: { alignItems: "center", marginBottom: 8 },
-  eyebrow: { color: "#A88BFF", fontSize: 9, letterSpacing: 2, fontWeight: "700" },
-  title: { color: "#F6F5FA", fontSize: 31, fontWeight: "800", lineHeight: 38, marginTop: 10 },
-  subtitle: { color: "#9699A8", fontSize: 13, marginTop: 8 },
+  eyebrow: { color: "#E7B84B", fontSize: 9, letterSpacing: 2, fontWeight: "700" },
+  title: { color: "#FFF8E8", fontSize: 31, fontWeight: "800", lineHeight: 38, marginTop: 10 },
+  subtitle: { color: "#B9AD91", fontSize: 13, marginTop: 8 },
   list: { flex: 1 },
   messages: { gap: 12, paddingVertical: 12 },
   bubble: { borderRadius: 17, padding: 14, maxWidth: "94%" },
-  aiBubble: { alignSelf: "flex-start", backgroundColor: "#151720", borderWidth: 1, borderColor: "#282B38" },
-  userBubble: { alignSelf: "flex-end", backgroundColor: "#35216B" },
-  role: { color: "#B7A2FF", fontSize: 9, letterSpacing: 1.5, fontWeight: "800", marginBottom: 7 },
-  message: { color: "#F3F2F8", fontSize: 14, lineHeight: 21 },
+  aiBubble: { alignSelf: "flex-start", backgroundColor: "#15130E", borderWidth: 1, borderColor: "#3B321F" },
+  userBubble: { alignSelf: "flex-end", backgroundColor: "#3B2B12" },
+  role: { color: "#F2D58A", fontSize: 9, letterSpacing: 1.5, fontWeight: "800", marginBottom: 7 },
+  message: { color: "#FFF4D6", fontSize: 14, lineHeight: 21 },
   speak: { alignSelf: "flex-start", marginTop: 10, paddingVertical: 5 },
-  speakText: { color: "#B7A2FF", fontSize: 10, letterSpacing: 1, fontWeight: "700" },
-  composer: { minHeight: 58, maxHeight: 130, flexDirection: "row", alignItems: "center", backgroundColor: "#151720", borderColor: "#343746", borderWidth: 1, borderRadius: 18, paddingLeft: 14, paddingRight: 7, marginTop: 8 },
+  speakText: { color: "#F2D58A", fontSize: 10, letterSpacing: 1, fontWeight: "700" },
+  composer: { minHeight: 58, maxHeight: 130, flexDirection: "row", alignItems: "center", backgroundColor: "#15130E", borderColor: "#554321", borderWidth: 1, borderRadius: 18, paddingLeft: 14, paddingRight: 7, marginTop: 8 },
   input: { flex: 1, color: "#FFFFFF", fontSize: 14, paddingTop: 12, paddingBottom: 12, maxHeight: 110 },
-  send: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#754BFA", alignItems: "center", justifyContent: "center" },
+  send: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#B8892E", alignItems: "center", justifyContent: "center" },
   sendDisabled: { opacity: 0.4 },
   sendText: { color: "#FFFFFF", fontSize: 25, fontWeight: "700", marginTop: -3 },
-  error: { color: "#FF9292", fontSize: 12, marginTop: 8 },
-  notice: { color: "#8EDBB2", fontSize: 12, marginTop: 12, textAlign: "center" },
-  provider: { color: "#85899A", fontSize: 9, marginTop: 4, letterSpacing: 1 },
+  error: { color: "#FF9B83", fontSize: 12, marginTop: 8 },
+  notice: { color: "#B9D99A", fontSize: 12, marginTop: 12, textAlign: "center" },
+  provider: { color: "#A99B7D", fontSize: 9, marginTop: 4, letterSpacing: 1 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
-  muted: { color: "#9699A8", fontSize: 12 },
-  footer: { color: "#686D7C", fontSize: 9, textAlign: "center", paddingVertical: 10 },
+  muted: { color: "#B9AD91", fontSize: 12 },
+  footer: { color: "#82765F", fontSize: 9, textAlign: "center", paddingVertical: 10 },
 });
