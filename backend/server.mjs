@@ -7,10 +7,26 @@ import { GoogleGenAI } from "@google/genai";
 import { fetchWeatherByCity, getWeatherContext } from "./public-apis.mjs";
 
 const app = express();
-app.use(helmet());
-app.use(cors({ origin: process.env.APP_ORIGIN === "*" ? true : process.env.APP_ORIGIN }));
-app.use(express.json({ limit: "1mb" }));
-app.use("/v1/", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
+app.disable("x-powered-by");
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+
+const allowedOrigins = new Set(
+  (process.env.APP_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+app.use(cors({
+  origin(origin, callback) {
+    // Native Android clients generally do not send Origin. Browser clients must be allow-listed.
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error("Origin is not allowed by KRYPTON."), false);
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Authorization", "Content-Type"],
+  maxAge: 600,
+}));
+app.use(express.json({ limit: "64kb" }));
 
 const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
 const NVIDIA_MODEL = process.env.NVIDIA_MODEL || "meta/llama-3.3-70b-instruct";
@@ -19,19 +35,55 @@ const PRIMARY_PROVIDER = (process.env.KRYPTON_PRIMARY_PROVIDER || "nvidia").toLo
 const SYSTEM_INSTRUCTION =
   "You are KRYPTON, a helpful, honest, safe AI assistant. Be clear about uncertainty. Never claim to have performed actions you did not perform. Keep voice responses concise when speaking.";
 
+async function requireSupabaseUser(req, res, next) {
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
+  const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!supabaseUrl || !publishableKey) {
+    return res.status(503).json({ error: "KRYPTON sign-in is not configured on the backend yet." });
+  }
+
+  const authorization = req.get("authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) return res.status(401).json({ error: "Sign in to use KRYPTON." });
+
+  try {
+    const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: publishableKey,
+        Authorization: `Bearer ${match[1]}`,
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return res.status(401).json({ error: "Your session is invalid or expired. Please sign in again." });
+    const user = await response.json();
+    if (typeof user.id !== "string" || !user.id) {
+      return res.status(401).json({ error: "Supabase did not return a valid user session." });
+    }
+    req.user = { id: user.id };
+    return next();
+  } catch {
+    return res.status(503).json({ error: "KRYPTON could not verify your sign-in right now." });
+  }
+}
+
+const userRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  message: { error: "Too many requests. Please wait a moment and try again." },
+});
+app.use("/v1", requireSupabaseUser, userRateLimit);
+
 function validateMessages(incoming) {
   if (!Array.isArray(incoming) || incoming.length === 0 || incoming.length > 40) {
     return { error: "Send between 1 and 40 chat messages." };
   }
-
   const messages = [];
   for (const message of incoming) {
-    if (
-      !message ||
-      !["user", "assistant"].includes(message.role) ||
-      typeof message.content !== "string" ||
-      !message.content.trim()
-    ) {
+    if (!message || !["user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string" || !message.content.trim()) {
       return { error: "Each message needs a user/assistant role and non-empty text." };
     }
     messages.push({ role: message.role, content: message.content.slice(0, 8000) });
@@ -44,24 +96,19 @@ async function askNvidia(messages, toolContext = null) {
   if (!apiKey) throw new Error("NVIDIA is not configured");
   const response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: NVIDIA_MODEL,
-      messages: [{ role: "system", content: toolContext ? `${SYSTEM_INSTRUCTION}\n\nLIVE TOOL DATA:\n${toolContext}` : SYSTEM_INSTRUCTION }, ...messages],
+      messages: [
+        { role: "system", content: toolContext ? `${SYSTEM_INSTRUCTION}\n\nLIVE TOOL DATA:\n${toolContext}` : SYSTEM_INSTRUCTION },
+        ...messages,
+      ],
       temperature: 0.7,
       max_tokens: 2048,
     }),
     signal: AbortSignal.timeout(45_000),
   });
-
-  if (!response.ok) {
-    // Do not log or return upstream response bodies; they may contain sensitive diagnostics.
-    throw new Error(`NVIDIA request failed with status ${response.status}`);
-  }
-
+  if (!response.ok) throw new Error(`NVIDIA request failed with status ${response.status}`);
   const data = await response.json();
   const answer = data.choices?.[0]?.message?.content?.trim();
   if (!answer) throw new Error("NVIDIA returned an empty response");
@@ -111,17 +158,16 @@ app.get("/v1/tools/weather", async (req, res) => {
 });
 
 app.get("/health", (_req, res) => {
-  const nvidiaConfigured = Boolean(process.env.NVIDIA_API_KEY);
-  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
   res.json({
     ok: true,
     service: "krypton-api",
     primaryProvider: PRIMARY_PROVIDER,
+    authConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY),
     providers: {
-      nvidia: { configured: nvidiaConfigured, model: NVIDIA_MODEL },
-      gemini: { configured: geminiConfigured, model: GEMINI_MODEL },
+      nvidia: { configured: Boolean(process.env.NVIDIA_API_KEY), model: NVIDIA_MODEL },
+      gemini: { configured: Boolean(process.env.GEMINI_API_KEY), model: GEMINI_MODEL },
     },
-    configured: nvidiaConfigured || geminiConfigured,
+    weatherConfigured: Boolean(process.env.OPENWEATHER_API_KEY),
   });
 });
 
@@ -129,10 +175,7 @@ app.post("/v1/chat/completions", async (req, res) => {
   const validated = validateMessages(req.body?.messages);
   if (validated.error) return res.status(400).json({ error: validated.error });
 
-  const providers = PRIMARY_PROVIDER === "gemini"
-    ? [askGemini, askNvidia]
-    : [askNvidia, askGemini];
-
+  const providers = PRIMARY_PROVIDER === "gemini" ? [askGemini, askNvidia] : [askNvidia, askGemini];
   const lastUserMessage = [...validated.messages].reverse().find((message) => message.role === "user");
   const toolContext = lastUserMessage ? await getWeatherContext(lastUserMessage.content) : null;
 
@@ -145,17 +188,21 @@ app.post("/v1/chat/completions", async (req, res) => {
         model: result.model,
       });
     } catch (error) {
+      // Avoid logging credentials, request bodies, or upstream response payloads.
       console.error("KRYPTON provider request failed:", error instanceof Error ? error.message : "Unknown error");
     }
   }
 
-  const anyProviderConfigured = Boolean(process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY);
-  if (!anyProviderConfigured) {
-    return res.status(503).json({ error: "No AI provider is configured on the KRYPTON server." });
-  }
-  return res.status(502).json({
-    error: "KRYPTON could not get a response from NVIDIA or Gemini. Check backend secrets, model access, quota and provider status.",
-  });
+  const configured = Boolean(process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY);
+  if (!configured) return res.status(503).json({ error: "No AI provider is configured on the KRYPTON server." });
+  return res.status(502).json({ error: "KRYPTON could not get a response from either AI provider. Check private backend secrets, model access, quota and provider status." });
+});
+
+app.use((error, _req, res, _next) => {
+  if (error?.type === "entity.too.large") return res.status(413).json({ error: "Request is too large." });
+  if (error?.message === "Origin is not allowed by KRYPTON.") return res.status(403).json({ error: "This app origin is not allowed." });
+  console.error("KRYPTON request failed:", error instanceof Error ? error.message : "Unknown error");
+  return res.status(500).json({ error: "KRYPTON could not process the request." });
 });
 
 const port = Number(process.env.PORT || 8080);
