@@ -16,6 +16,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { sendChat, type ChatMessage } from "../lib/api";
+import { KryptonMascot } from "../components/KryptonMascot";
 import KryptonMascot from "../KryptonMascot";
 
 type Message = ChatMessage & { id: string; created_at?: string };
@@ -259,6 +260,7 @@ export default function HomeScreen() {
     return (
       <SafeAreaView style={styles.safe}>
         <KeyboardAvoidingView style={styles.authPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <KryptonMascot size={142} state="idle" />
           <View style={styles.logo}><Text style={styles.logoText}>K</Text></View>
           <Text style={styles.brandLarge}>KRYPTON</Text>
           <KryptonMascot state="idle" />
@@ -292,6 +294,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.hero}>
+          <View style={styles.mascotHero}><KryptonMascot size={116} state={busy ? "thinking" : "idle"} /></View>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
           <KryptonMascot state={busy ? "thinking" : "idle"} />
           <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
@@ -350,7 +353,8 @@ const styles = StyleSheet.create({
   status: { color: "#85899A", fontSize: 9, letterSpacing: 1.6, marginTop: 3 },
   signOut: { padding: 9 },
   signOutText: { color: "#A88BFF", fontSize: 9, letterSpacing: 1, fontWeight: "800" },
-  hero: { paddingTop: 27, paddingBottom: 16 },
+  hero: { paddingTop: 12, paddingBottom: 16 },
+  mascotHero: { alignItems: "center", marginBottom: 8 },
   eyebrow: { color: "#A88BFF", fontSize: 9, letterSpacing: 2, fontWeight: "700" },
   title: { color: "#F6F5FA", fontSize: 31, fontWeight: "800", lineHeight: 38, marginTop: 10 },
   subtitle: { color: "#9699A8", fontSize: 13, marginTop: 8 },
