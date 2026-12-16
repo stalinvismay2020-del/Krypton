@@ -49,3 +49,9 @@ Set `EXPO_PUBLIC_KRYPTON_API_URL` to the backend's HTTPS URL before building the
 - Backend chat endpoint using an OpenAI-compatible provider
 - Health endpoint
 - No account system, persistent cloud memory, voice recognition, image generation, or APK release yet
+
+## Voice architecture
+
+See [docs/VOICE_STACK.md](docs/VOICE_STACK.md) for the evaluation of all supplied voice repositories and the planned architecture. The first voice engine is planned around Pipecat; sherpa-onnx is the candidate for optional offline Android speech. See [backend/voice/README.md](backend/voice/README.md) for the Pipecat integration setup.
+
+**Voice status:** architecture and integration scaffold committed; no live voice session, offline speech module, deployment, or APK has been tested yet.
