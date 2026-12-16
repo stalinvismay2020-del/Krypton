@@ -86,7 +86,7 @@ export async function getWeatherContext(userText) {
       "A live weather tool was called for the user's request. Use only these returned facts; do not invent missing values.",
       JSON.stringify(weather),
       "Attribute the data with the link https://openweathermap.org/ and the text 'Weather data by OpenWeatherMap'.",
-    ].join("\\n");
+    ].join("\n");
   } catch (error) {
     return [
       "The user requested live weather, but the weather tool did not return data.",
