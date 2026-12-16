@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server.mjs" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
   "dependencies": {
     "@google/genai": "^2.3.0",
     "cors": "^2.8.5",
@@ -12,4 +15,4 @@
     "helmet": "^8.0.0",
     "express-rate-limit": "^7.5.0"
   }
-}
+}\n
