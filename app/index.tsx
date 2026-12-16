@@ -33,6 +33,7 @@ export default function HomeScreen() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mascotState, setMascotState] = useState<"idle" | "thinking" | "speaking">("idle");
   const [error, setError] = useState("");
   const [providerLabel, setProviderLabel] = useState("");
   const [historyReady, setHistoryReady] = useState(false);
@@ -212,6 +213,7 @@ export default function HomeScreen() {
     setError("");
     setProviderLabel("");
     setBusy(true);
+    setMascotState("thinking");
 
     try {
       try {
@@ -236,6 +238,7 @@ export default function HomeScreen() {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(false);
+      setMascotState("idle");
     }
   }
 
@@ -248,7 +251,14 @@ export default function HomeScreen() {
 
   function speak(text: string) {
     Speech.stop();
-    Speech.speak(text, { language: "en-IN", rate: 0.96 });
+    setMascotState("speaking");
+    Speech.speak(text, {
+      language: "en-IN",
+      rate: 0.96,
+      onDone: () => setMascotState("idle"),
+      onStopped: () => setMascotState("idle"),
+      onError: () => setMascotState("idle"),
+    });
   }
 
   if (!authReady) {
@@ -292,7 +302,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.hero}>
-          <View style={styles.mascotHero}><KryptonMascot state={busy ? "thinking" : "idle"} /></View>
+          <View style={styles.mascotHero}><KryptonMascot state={mascotState} /></View>
           <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
           <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
           <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
