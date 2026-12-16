@@ -50,7 +50,7 @@ async function askNvidia(messages, toolContext = null) {
     },
     body: JSON.stringify({
       model: NVIDIA_MODEL,
-      messages: [{ role: "system", content: toolContext ? `${SYSTEM_INSTRUCTION}\\n\\nLIVE TOOL DATA:\\n${toolContext}` : SYSTEM_INSTRUCTION }, ...messages],
+      messages: [{ role: "system", content: toolContext ? `${SYSTEM_INSTRUCTION}\n\nLIVE TOOL DATA:\n${toolContext}` : SYSTEM_INSTRUCTION }, ...messages],
       temperature: 0.7,
       max_tokens: 2048,
     }),
@@ -80,7 +80,7 @@ async function askGemini(messages, toolContext = null) {
     model: GEMINI_MODEL,
     contents,
     config: {
-      systemInstruction: toolContext ? `${SYSTEM_INSTRUCTION}\\n\\nLIVE TOOL DATA:\\n${toolContext}` : SYSTEM_INSTRUCTION,
+      systemInstruction: toolContext ? `${SYSTEM_INSTRUCTION}\n\nLIVE TOOL DATA:\n${toolContext}` : SYSTEM_INSTRUCTION,
       temperature: 0.7,
       maxOutputTokens: 2048,
     },
