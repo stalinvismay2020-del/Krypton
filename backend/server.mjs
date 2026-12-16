@@ -4,6 +4,7 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { GoogleGenAI } from "@google/genai";
+import { fetchWeatherByCity, getWeatherContext } from "./public-apis.mjs";
 
 const app = express();
 app.use(helmet());
@@ -38,7 +39,7 @@ function validateMessages(incoming) {
   return { messages };
 }
 
-async function askNvidia(messages) {
+async function askNvidia(messages, toolContext = null) {
   const apiKey = process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error("NVIDIA is not configured");
   const response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
@@ -49,7 +50,7 @@ async function askNvidia(messages) {
     },
     body: JSON.stringify({
       model: NVIDIA_MODEL,
-      messages: [{ role: "system", content: SYSTEM_INSTRUCTION }, ...messages],
+      messages: [{ role: "system", content: toolContext ? `${SYSTEM_INSTRUCTION}\\n\\nLIVE TOOL DATA:\\n${toolContext}` : SYSTEM_INSTRUCTION }, ...messages],
       temperature: 0.7,
       max_tokens: 2048,
     }),
@@ -67,7 +68,7 @@ async function askNvidia(messages) {
   return { answer, provider: "nvidia", model: data.model || NVIDIA_MODEL };
 }
 
-async function askGemini(messages) {
+async function askGemini(messages, toolContext = null) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("Gemini is not configured");
   const contents = messages.map((message) => ({
@@ -79,7 +80,7 @@ async function askGemini(messages) {
     model: GEMINI_MODEL,
     contents,
     config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
+      systemInstruction: toolContext ? `${SYSTEM_INSTRUCTION}\\n\\nLIVE TOOL DATA:\\n${toolContext}` : SYSTEM_INSTRUCTION,
       temperature: 0.7,
       maxOutputTokens: 2048,
     },
@@ -89,7 +90,7 @@ async function askGemini(messages) {
   return { answer, provider: "gemini", model: GEMINI_MODEL };
 }
 
-app.get("/health", (_req, res) => {
+app.get("/v1/tools", (_req, res) => {\n  res.json({\n    tools: [\n      { id: "weather", name: "Live weather", provider: "OpenWeatherMap", configured: Boolean(process.env.OPENWEATHER_API_KEY), endpoint: "/v1/tools/weather?city=YOUR_CITY" },\n    ],\n    catalog: "https://github.com/public-apis/public-apis",\n  });\n});\n\napp.get("/v1/tools/weather", async (req, res) => {\n  const city = typeof req.query.city === "string" ? req.query.city.trim() : "";\n  if (!city || city.length > 80) return res.status(400).json({ error: "Provide a city name up to 80 characters." });\n  try {\n    return res.json(await fetchWeatherByCity(city));\n  } catch (error) {\n    const status = Number.isInteger(error?.statusCode) ? error.statusCode : 502;\n    return res.status(status).json({ error: error instanceof Error ? error.message : "Weather lookup failed." });\n  }\n});\n\napp.get("/health", (_req, res) => {
   const nvidiaConfigured = Boolean(process.env.NVIDIA_API_KEY);
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
   res.json({
@@ -115,7 +116,7 @@ app.post("/v1/chat/completions", async (req, res) => {
   let lastError;
   for (const providerCall of providers) {
     try {
-      const result = await providerCall(validated.messages);
+      const result = await providerCall(validated.messages, toolContext);
       return res.json({
         choices: [{ message: { role: "assistant", content: result.answer } }],
         provider: result.provider,
