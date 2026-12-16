@@ -15,4 +15,4 @@
     "helmet": "^8.0.0",
     "express-rate-limit": "^7.5.0"
   }
-}\n
+}
