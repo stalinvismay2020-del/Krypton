@@ -2,12 +2,10 @@
 
 ## Decisions
 
-- **Main AI:** Google Gemini 4 Hydrogen (gemini-4-hydrogen) for text chat and general reasoning.
-- **Live voice:** Pipecat with Gemini Live (models/gemini-4-live) for real-time audio conversations.
+- **Main AI:** Google Gemini 4 Hydrogen (`gemini-4-hydrogen`) for text chat and general reasoning.
+- **Live voice:** Pipecat with Gemini Live (`models/gemini-4-live`) for real-time audio conversations.
 - **Android client:** Pipecat's native Android Kotlin SDK with Small WebRTC transport, wrapped for the existing Expo app in a custom native module.
 - **Offline speech:** sherpa-onnx is the candidate for local Android speech-to-text. It does not run Gemini locally; AI reasoning still needs internet.
-
-Gemini's Interactions API is Google's recommended interface for new agentic apps; the existing KRYPTON chat route currently uses the supported GenerateContent SDK method because it accepts the app's existing full message-history payload. A later migration can add server-side interaction IDs and conversation persistence.
 
 Do not install every framework into one runtime. Several repositories are competing orchestration platforms or alternative transports. Combining them would duplicate session management, audio routing, turn detection, and provider adapters.
 
@@ -23,7 +21,8 @@ KRYPTON Android (Expo / React Native)
 KRYPTON backend
   ├─ Node chat API (Gemini API key on server)
   ├─ Python Pipecat voice agent (Gemini Live key on server)
-  ├─ Authenticated /start and WebRTC signaling endpoints (still to implement)
+  ├─ Protected /api/offer signaling routes (private bearer token for development only)
+  ├─ Production account auth + short-lived voice-token broker (not implemented)
   └─ Optional authenticated web-search/tool adapters (future)
 ```
 
@@ -33,7 +32,7 @@ KRYPTON backend
 |---|---|---|
 | [Pipecat](https://github.com/pipecat-ai/pipecat) | **Primary voice-agent framework** | Modular real-time audio pipelines, Gemini Live integration, and native Android client SDK. |
 | [LiveKit Agents](https://github.com/livekit/agents) | Alternative, not installed beside Pipecat initially | Strong WebRTC room infrastructure; reconsider if group rooms, video, or LiveKit's SFU become a real requirement. |
-| [Vocode](https://github.com/vocodedev/vocode-core) | Reference only | Overlaps with Pipecat and is described by the user as lightly maintained. |
+| [Vocode](https://github.com/vocodedev/vocode-core) | Reference only | Overlaps with Pipecat. |
 | [Bolna](https://github.com/bolna-ai/bolna) | Reference only | Full orchestration platform; overlaps with Pipecat. |
 | [Oxylabs Web API MCP](https://github.com/oxylabs/web-api-mcp) | Optional web-search connector | Requires a valid Oxylabs API key and may incur usage costs. |
 | [SpeechBrain](https://github.com/speechbrain/speechbrain) | Research / future evaluation | Useful for advanced speech tasks and model experimentation; not needed for the first voice release. |
@@ -46,11 +45,13 @@ KRYPTON backend
 
 ## Live voice pipeline
 
-1. The Android app asks KRYPTON's backend for an authorized voice session.
-2. The native Pipecat Android client connects using Small WebRTC.
+1. The Android app must obtain a short-lived, per-user voice token from an authenticated KRYPTON backend.
+2. The native Pipecat Android client connects using Small WebRTC and sends the token as an authorization header.
 3. Pipecat's Python service runs Gemini Live with streaming audio input and output.
 4. Gemini Live handles speech understanding, turn-taking and spoken responses.
-5. The app can show available transcript/events and provide connect, disconnect and mute controls.
+5. The app can show transcript/events and provide connect, disconnect and mute controls.
+
+The current Python service now contains protected `POST /api/offer` and `PATCH /api/offer` routes using Pipecat's `SmallWebRTCRequestHandler`. For private development these routes require a server-side bearer token of at least 32 characters. This is not production authentication and must not be embedded in the APK. The app's account-authentication and short-lived token-broker flow is still missing.
 
 This first voice path uses Gemini Live's integrated speech-to-speech service; separate Deepgram STT and Cartesia TTS keys are not required for this specific path.
 
@@ -63,25 +64,26 @@ This first voice path uses Gemini Live's integrated speech-to-speech service; se
 
 ## Implementation sequence
 
-### Completed in repository
+### Committed
 - Gemini text-provider integration in the Node backend.
 - Pipecat Gemini Live pipeline function in Python.
+- Protected Small WebRTC offer and ICE signaling routes.
 - Private environment templates without real credentials.
 - sherpa-onnx Android integration notes.
 
 ### Remaining
 - Install dependencies and run automated checks.
-- Build the authorized voice-session/signaling endpoint.
+- Add account authentication and a short-lived per-user voice-token broker.
 - Add the Pipecat Android SDK to the Expo native Android project through a custom native module.
 - Add mic permission, voice controls, connection lifecycle and error handling.
 - Integrate sherpa-onnx Kotlin APIs and benchmark a model on the target phone.
-- Add backend authentication, per-user quotas and abuse protection before public deployment.
+- Add per-user quotas, session limits and monitoring before public deployment.
 - Deploy the Node and Python services and test on a real Android device.
 
 ## Important constraints
 
 - A Gemini API key is required for both chat and live voice. Keep it in backend/voice-host secrets, never in the APK.
 - Pipecat's self-hosted Small WebRTC transport avoids a third-party RTC account, but the voice server still needs compute, network reachability and a signaling endpoint.
-- Pipecat Cloud deployment requires billing setup or a trial code; do not assume hosted voice is free.
+- Hosted voice is not guaranteed to be free; Gemini API usage and server hosting may incur charges.
 - Offline speech models consume storage, RAM and battery. Test on actual Android hardware before choosing a default model.
-- This architecture is not yet a production deployment or tested APK. The Android voice bridge, signaling endpoint, authentication and sherpa-onnx module remain unfinished.
+- This architecture is not yet a production deployment or tested APK. The Android voice bridge, token broker, sherpa-onnx module and device testing remain unfinished.
