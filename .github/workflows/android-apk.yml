@@ -1,0 +1,28 @@
+name: Android APK build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-preview-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install app dependencies
+        run: npm ci
+      - name: Type-check the app
+        run: npm run typecheck
+      - name: Build Android preview APK with EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "Missing EXPO_TOKEN repository secret. Add an Expo access token before starting this workflow."
+            exit 1
+          fi
+          npx eas-cli build --platform android --profile preview --non-interactive --wait
