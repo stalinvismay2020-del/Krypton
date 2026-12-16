@@ -6,82 +6,98 @@ Android-first personal AI assistant.
 **Application:** Expo + React Native + TypeScript  
 **Text AI primary:** NVIDIA NIM  
 **Text AI fallback:** Google Gemini  
-**Live voice:** Pipecat + Gemini Live  
-**Offline speech candidate:** sherpa-onnx for Android
+**Authentication and cloud history:** Supabase Auth + Postgres with Row Level Security  
+**Live voice:** Pipecat + Gemini Live (server scaffold; native Android client still pending)
 
-## Project status
+## Current implementation status
 
-The Android chat scaffold, dual-provider text API (NVIDIA primary with Gemini fallback), Pipecat Gemini Live pipeline, and protected Small WebRTC signaling routes are committed. This is still a development scaffold: dependencies have not been installed, automated tests have not been run, services have not been deployed, and no APK has been built or device-tested.
+The app now includes:
+- Email/password sign-in and account creation using Supabase Auth.
+- Persisted Supabase auth sessions on Android using AsyncStorage.
+- Chat requests authenticated with the user's Supabase access token.
+- Local per-user chat history on the device.
+- Optional cross-device conversation history using Supabase Postgres tables and RLS.
+- NVIDIA NIM primary and Gemini fallback provider routing.
+- Current-weather adapter through OpenWeatherMap.
+- Backend origin allow-list, authenticated API routes, per-user rate limiting, bounded JSON requests, and provider timeouts.
+- GitHub Actions checks for backend tests and Android TypeScript.
+
+Still not implemented or verified: native live voice, web research beyond the weather adapter, image/video generation, file upload/understanding, Android system actions, a production deployment, and an installable APK. A scaffold or passing type check is not proof that a feature works on a real device.
 
 ## Requirements
 - Node.js 24+
-- Python 3.11+ and uv for the voice service
-- Android SDK / native Android build environment for a device build
-- NVIDIA and/or Gemini API key stored only as backend secrets
+- Supabase project selected specifically for KRYPTON
+- NVIDIA and/or Gemini API key stored only in backend host secrets
+- Optional OpenWeatherMap key stored only in backend host secrets
+- Cloud Android build service for an APK
 
-## App setup
-```bash
-npm install
-npx expo start
-```
-For a native Android development build:
-```bash
-npx expo prebuild --platform android
-npx expo run:android
-```
+## Android app setup
+
+Configure app/.env from app/.env.example:
+- EXPO_PUBLIC_SUPABASE_URL
+- EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+- EXPO_PUBLIC_KRYPTON_API_URL
+
+Only the Supabase URL and publishable key belong in the Android app. Never put model-provider keys, weather keys, service-role keys, or voice bearer tokens in app environment variables.
+
+Install and type-check:
+  
+    npm install
+    npm run typecheck
+
+## Supabase setup
+
+1. Select or create a Supabase project for KRYPTON. Do not reuse another app's database without reviewing its data and ownership.
+2. Copy the project URL and publishable key into the app environment.
+3. Set the same project URL and publishable key as SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in the backend host's private environment variables.
+4. Run supabase/schema.sql in that project's SQL Editor to create the KRYPTON conversation tables and owner-only RLS policies.
+5. Configure email/password sign-up in Supabase Auth. If email confirmation is enabled, the app asks the user to confirm their email and then sign in manually.
+
+The SQL file is supplied for review and manual application. It has not been applied to any Supabase project.
 
 ## Node backend setup
-```bash
-cd backend
-npm install
-cp .env.example .env
-npm start
-```
-Set `NVIDIA_API_KEY` in the backend environment to enable NVIDIA NIM. The default model is `meta/llama-3.3-70b-instruct` and the default primary provider is NVIDIA. If NVIDIA is unavailable and `GEMINI_API_KEY` is configured, the backend tries Gemini as a fallback. Set `KRYPTON_PRIMARY_PROVIDER=gemini` to reverse the order.
 
-NVIDIA NIM uses an OpenAI-compatible chat completions endpoint at `https://integrate.api.nvidia.com/v1/chat/completions`. Model access and free-tier quotas depend on the NVIDIA account and model availability; do not assume unlimited free usage.
+    cd backend
+    npm install
+    cp .env.example .env
+    npm start
 
-Keep provider keys out of the Android app, GitHub source, and all `EXPO_PUBLIC_*` variables. Store them only in the backend host's private secret manager. Rotate any key that has been pasted into chat or committed publicly.
+Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY for authenticated API use. The backend validates each access token with Supabase Auth before allowing any /v1 request. It does not trust a user ID supplied by the app.
 
-Set `EXPO_PUBLIC_KRYPTON_API_URL` to the backend's HTTPS URL before building the app.
+Set at least one AI provider key:
+- NVIDIA_API_KEY for NVIDIA NIM.
+- GEMINI_API_KEY for Gemini fallback.
 
-## Public API integrations
+The default primary model is meta/llama-3.3-70b-instruct; the default Gemini fallback is gemini-4-hydrogen. Provider access, quotas and model availability depend on each provider account. Unlimited free usage is not guaranteed.
 
-The [public-apis directory](https://github.com/public-apis/public-apis) is a catalogue of third-party APIs, not a hosted API account or a single service. KRYPTON's first adapter is live weather through [OpenWeatherMap](https://openweathermap.org/api). The backend exposes:
+Optional weather integration:
+- OPENWEATHER_API_KEY
+- GET /v1/tools/weather?city=Bengaluru
+- Chat requests such as "What's the weather in Bengaluru?" automatically retrieve weather context when configured.
 
-- `GET /v1/tools` — lists available tool adapters and configuration status.
-- `GET /v1/tools/weather?city=Bengaluru` — fetches current weather in metric units.
-- Chat requests such as `What's the weather in Bengaluru?` automatically retrieve weather context when the key is configured.
+The public-apis repository is a catalogue, not one API account. Each third-party API needs its own integration and may need its own key, terms review and attribution.
 
-Set `OPENWEATHER_API_KEY` in the backend host's private secret manager. Never put it in the Android app, an `EXPO_PUBLIC_*` variable, or GitHub source. OpenWeatherMap's standard self-service use is under ODbL and requires attribution; see its [licensing guide](https://openweathermap.org/guide). Free-tier quotas and current account eligibility must be checked in the provider dashboard. Weather responses are live third-party data and are not guaranteed.
+## CORS and API protection
 
-Run backend unit tests with `npm test` from the `backend` directory.
+The backend accepts native mobile requests without an Origin header. Browser clients must be explicitly listed in comma-separated APP_ORIGINS. All /v1 endpoints require a valid Supabase access token and are rate-limited per authenticated user. The health endpoint exposes configuration booleans only, not secrets.
+
+Before a public production launch, add monitoring, abuse controls, privacy disclosures, data deletion/export workflows, and tighter operational quotas. Never expose the Supabase service-role key.
 
 ## Preview backend deployment (Render)
 
-A Render Blueprint is included at the repository root as `render.yaml`. It defines a free Node web service for development previews. In Render, create a Blueprint Instance from this repository and select the `feature/public-api-weather` branch while reviewing this pull request. Enter provider keys only in Render's private environment-variable settings when prompted.
+A Render Blueprint is included at render.yaml. It defines a free Node service for development previews. The service requires the private environment variables listed in backend/.env.example.
 
-The Render free web service is for testing, not production: it may spin down after 15 minutes without traffic and take about a minute to wake. Do not use it for a reliability-sensitive public launch. See [Render's free instance limitations](https://render.com/docs/free).
+Render free services may spin down when idle and are not suitable for reliability-sensitive production. Do not add payment details or upgrade plans to complete this preview.
 
 ## Pipecat voice service
-```bash
-cd backend/voice
-uv sync
-cp .env.example .env
-# Set GEMINI_API_KEY and a private KRYPTON_VOICE_ACCESS_TOKEN
-uv run uvicorn server:app --host 0.0.0.0 --port 8765
-```
-The service has protected `POST /api/offer` and `PATCH /api/offer` signaling routes. Its bearer token is for private development only; never place it in the APK. See [backend/voice/README.md](backend/voice/README.md).
 
-## Offline speech
-See [android/sherpa-onnx/README.md](android/sherpa-onnx/README.md). The Kotlin bridge and model assets have not been added yet.
+The current voice code is a server-side Gemini Live/WebRTC scaffold. It is not yet connected to the Android app. A native Android WebRTC client, short-lived user-bound token broker, microphone permission flow, disconnect handling and device tests are still required. Never ship a shared voice bearer token in the APK.
 
-## Current scope
-- Existing text chat UI and in-session conversation state
-- Node API connected to NVIDIA NIM with Gemini fallback
-- Pipecat Gemini Live pipeline and protected signaling server
-- Offline sherpa-onnx integration plan
-- No account system, short-lived voice-token broker, native Android voice bridge, persistent cloud memory, offline speech module, public deployment, or APK release yet
+## Testing
 
-## Security before public launch
-The APIs need real user authentication, per-user quotas, usage limits, origin restrictions and monitoring before public exposure. The shared voice bearer token is not production authentication and must never be shipped in the app. Keep all provider credentials in the backend host's secret manager.
+Backend tests:
+
+    cd backend
+    npm test
+
+The GitHub Actions workflow also runs the app TypeScript check. These checks do not verify live provider credentials, Supabase configuration, live API quotas, real-time voice, or a physical Android APK.
