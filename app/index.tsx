@@ -22,6 +22,7 @@ type Message = ChatMessage & { id: string; created_at?: string };
 
 export default function HomeScreen() {
   const [session, setSession] = useState<Session | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -50,6 +51,7 @@ export default function HomeScreen() {
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
+      if (nextSession) setIsGuest(false);
     });
     return () => {
       mounted = false;
@@ -64,13 +66,13 @@ export default function HomeScreen() {
       userRef.current = user || null;
       conversationId.current = null;
       setHistoryReady(false);
-      if (!user) {
+      if (!user && !isGuest) {
         setMessages([]);
         setHistoryReady(true);
         return;
       }
 
-      const localKey = `krypton:messages:${user.id}`;
+      const localKey = user ? `krypton:messages:${user.id}` : "krypton:messages:guest";
       let localMessages: Message[] = [];
       try {
         const stored = await AsyncStorage.getItem(localKey);
@@ -123,15 +125,14 @@ export default function HomeScreen() {
     }
     loadHistory();
     return () => { cancelled = true; };
-  }, [session?.user.id]);
+  }, [session?.user.id, isGuest]);
 
   useEffect(() => {
-    if (!session?.user || !historyReady) return;
-    AsyncStorage.setItem(
-      `krypton:messages:${session.user.id}`,
-      JSON.stringify(messages.slice(-100)),
-    ).catch(() => setError("This device could not save the latest local chat history."));
-  }, [messages, session?.user.id, historyReady]);
+    if ((!session?.user && !isGuest) || !historyReady) return;
+    const localKey = session?.user ? `krypton:messages:${session.user.id}` : "krypton:messages:guest";
+    AsyncStorage.setItem(localKey, JSON.stringify(messages.slice(-100)))
+      .catch(() => setError("This device could not save the latest local chat history."));
+  }, [messages, session?.user.id, isGuest, historyReady]);
 
   async function ensureConversation(user: User): Promise<string> {
     if (conversationId.current) return conversationId.current;
@@ -204,7 +205,7 @@ export default function HomeScreen() {
   async function submit() {
     const text = draft.trim();
     const currentSession = session;
-    if (!text || busy || !currentSession) return;
+    if (!text || busy || (!currentSession && !isGuest)) return;
 
     const userMessage: Message = { id: `local-${Date.now()}`, role: "user", content: text };
     const next = [...messages, userMessage];
@@ -216,23 +217,27 @@ export default function HomeScreen() {
     setMascotState("thinking");
 
     try {
-      try {
-        await saveCloudMessage(currentSession.user, "user", text);
-      } catch {
-        setError("Cloud history is not connected yet. This chat is still saved on this device.");
+      if (currentSession) {
+        try {
+          await saveCloudMessage(currentSession.user, "user", text);
+        } catch {
+          setError("Cloud history is not connected yet. This chat is still saved on this device.");
+        }
       }
       const result = await sendChat(
         next.map(({ role, content }) => ({ role, content })),
-        currentSession.access_token,
+        currentSession?.access_token || null,
       );
       const answer: Message = { id: `local-${Date.now() + 1}`, role: "assistant", content: result.answer };
       setMessages((current) => [...current, answer]);
       setProviderLabel(result.provider ? `${result.provider.toUpperCase()} · ${result.model || ""}` : "");
-      try {
-        await saveCloudMessage(currentSession.user, "assistant", result.answer);
-        setError("");
-      } catch {
-        setError("Reply received. Cloud history is not connected; this chat is saved locally.");
+      if (currentSession) {
+        try {
+          await saveCloudMessage(currentSession.user, "assistant", result.answer);
+          setError("");
+        } catch {
+          setError("Reply received. Cloud history is not connected; this chat is saved locally.");
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -244,7 +249,8 @@ export default function HomeScreen() {
 
   async function signOut() {
     Speech.stop();
-    await supabase.auth.signOut();
+    if (session) await supabase.auth.signOut();
+    setIsGuest(false);
     conversationId.current = null;
     setMessages([]);
   }
@@ -265,7 +271,7 @@ export default function HomeScreen() {
     return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color="#E7B84B" /><Text style={styles.muted}>Starting KRYPTON…</Text></View></SafeAreaView>;
   }
 
-  if (!session) {
+  if (!session && !isGuest) {
     return (
       <SafeAreaView style={styles.safe}>
         <KeyboardAvoidingView style={styles.authPage} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -281,6 +287,10 @@ export default function HomeScreen() {
           <Pressable onPress={submitAuth} disabled={authBusy} style={[styles.authButton, authBusy && styles.sendDisabled]}>
             {authBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.authButtonText}>{authMode === "signin" ? "SIGN IN" : "CREATE ACCOUNT"}</Text>}
           </Pressable>
+          <Pressable onPress={() => { setIsGuest(true); setAuthError(""); setAuthNotice(""); }} style={styles.guestButton}>
+            <Text style={styles.guestButtonText}>CONTINUE AS GUEST  →</Text>
+          </Pressable>
+          <Text style={styles.guestHint}>No account needed · Guest chats stay on this device</Text>
           <Pressable onPress={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthError(""); setAuthNotice(""); }} style={styles.switchAuth}>
             <Text style={styles.switchAuthText}>{authMode === "signin" ? "New to KRYPTON? Create an account" : "Already have an account? Sign in"}</Text>
           </Pressable>
@@ -298,7 +308,7 @@ export default function HomeScreen() {
             <View style={styles.logoSmall}><Text style={styles.logoText}>K</Text></View>
             <View><Text style={styles.brand}>KRYPTON</Text><Text style={styles.status}>PERSONAL AI · V1</Text></View>
           </View>
-          <Pressable onPress={signOut} style={styles.signOut}><Text style={styles.signOutText}>SIGN OUT</Text></Pressable>
+          <Pressable onPress={signOut} style={styles.signOut}><Text style={styles.signOutText}>{isGuest ? "EXIT GUEST" : "SIGN OUT"}</Text></Pressable>
         </View>
 
         <View style={styles.hero}>
@@ -352,6 +362,9 @@ const styles = StyleSheet.create({
   authButton: { height: 52, borderRadius: 15, backgroundColor: "#B8892E", alignItems: "center", justifyContent: "center", marginTop: 18 },
   authButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900", letterSpacing: 1.5 },
   switchAuth: { padding: 16, alignItems: "center" },
+  guestButton: { height: 50, borderRadius: 15, borderWidth: 1, borderColor: "#B8892E", backgroundColor: "#17130B", alignItems: "center", justifyContent: "center", marginTop: 12 },
+  guestButtonText: { color: "#F2D58A", fontSize: 12, fontWeight: "900", letterSpacing: 1.3 },
+  guestHint: { color: "#82765F", fontSize: 10, textAlign: "center", marginTop: 7 },
   switchAuthText: { color: "#F2D58A", fontSize: 12 },
   container: { flex: 1, paddingHorizontal: 18 },
   header: { height: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#332A18" },
