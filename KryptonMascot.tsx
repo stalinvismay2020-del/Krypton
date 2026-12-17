@@ -7,7 +7,7 @@ type KryptonMascotProps = { state?: "idle" | "thinking" | "speaking" | "listenin
  * KRYPTON's animated companion.
  * Uses the user's original animated GIF; its fur, eye and gold-orbit colours are untouched.
  */
-const MASCOT_GIF = "https://d2ol7oe51mr4n9.cloudfront.net/user_3JgvEJJJ9rKXPLAg8SQhxB7ptXJ/4c00d3e1-b33a-4f8d-871d-46a48c370948.gif";
+const MASCOT_GIF = "https://d2ol7oe51mr4n9.cloudfront.net/user_3JgvEJJJ9rKXPLAg8SQhxB7ptXJ/d800ed70-7ead-4e4c-9229-b351e31fe599.gif";
 
 export default function KryptonMascot({ state = "idle" }: KryptonMascotProps) {
   const motion = useRef(new Animated.Value(0)).current;
