@@ -74,8 +74,6 @@ const userRateLimit = rateLimit({
   keyGenerator: (req) => req.user?.id || req.ip,
   message: { error: "Too many requests. Please wait a moment and try again." },
 });
-app.use("/v1", requireSupabaseUser, userRateLimit);
-
 function validateMessages(incoming) {
   if (!Array.isArray(incoming) || incoming.length === 0 || incoming.length > 40) {
     return { error: "Send between 1 and 40 chat messages." };
@@ -136,6 +134,45 @@ async function askGemini(messages, toolContext = null) {
   if (!answer) throw new Error("Gemini returned an empty response");
   return { answer, provider: "gemini", model: GEMINI_MODEL };
 }
+
+// Public guest access: limited by IP to protect provider quotas and prevent abuse.
+const guestRateLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Guest limit reached. Please wait 15 minutes or sign in for your account allowance." },
+});
+
+app.post("/v1/guest/chat/completions", guestRateLimit, async (req, res) => {
+  const validated = validateMessages(req.body?.messages);
+  if (validated.error) return res.status(400).json({ error: validated.error });
+
+  const providers = PRIMARY_PROVIDER === "gemini" ? [askGemini, askNvidia] : [askNvidia, askGemini];
+  const lastUserMessage = [...validated.messages].reverse().find((message) => message.role === "user");
+  const toolContext = lastUserMessage ? await getWeatherContext(lastUserMessage.content) : null;
+
+  for (const providerCall of providers) {
+    try {
+      const result = await providerCall(validated.messages, toolContext);
+      return res.json({
+        choices: [{ message: { role: "assistant", content: result.answer } }],
+        provider: result.provider,
+        model: result.model,
+        access: "guest",
+      });
+    } catch (error) {
+      console.error("KRYPTON guest provider request failed:", error instanceof Error ? error.message : "Unknown error");
+    }
+  }
+
+  const configured = Boolean(process.env.NVIDIA_API_KEY || process.env.GEMINI_API_KEY);
+  if (!configured) return res.status(503).json({ error: "No AI provider is configured on the KRYPTON server." });
+  return res.status(502).json({ error: "KRYPTON could not get a response from either AI provider. Check provider configuration, quota and status." });
+});
+
+// All other /v1 routes still require a verified Supabase user session.
+app.use("/v1", requireSupabaseUser, userRateLimit);
 
 app.get("/v1/tools", (_req, res) => {
   res.json({
