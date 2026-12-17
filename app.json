@@ -16,8 +16,7 @@
       "expo-router"
     ],
     "experiments": {
-      "typedRoutes": true,
-      "baseUrl": "/Krypton"
+      "typedRoutes": true
     },
     "web": {
       "bundler": "metro"
