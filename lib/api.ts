@@ -3,17 +3,18 @@ export type ChatMessage = {
   content: string;
 };
 
-const API_URL = process.env.EXPO_PUBLIC_KRYPTON_API_URL?.replace(/\/$/, "");
+// Guest chat runs through the same-origin Vercel serverless endpoint.
+// Signed-in chat can use a separately deployed backend when configured.
+const API_URL = process.env.EXPO_PUBLIC_KRYPTON_API_URL?.replace(/\/$/, "") || "";
 
 export async function sendChat(
   messages: ChatMessage[],
   accessToken: string | null,
 ): Promise<{ answer: string; provider?: string; model?: string }> {
-  if (!API_URL) throw new Error("KRYPTON AI server is not configured yet.");
-
   const guest = !accessToken;
+  const endpoint = guest ? "/api/guest-chat" : "/v1/chat/completions";
   const response = await fetch(
-    `${API_URL}${guest ? "/v1/guest/chat/completions" : "/v1/chat/completions"}`,
+    `${API_URL}${endpoint}`,
     {
       method: "POST",
       headers: {
