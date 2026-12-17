@@ -311,16 +311,26 @@ export default function HomeScreen() {
           <Pressable onPress={signOut} style={styles.signOut}><Text style={styles.signOutText}>{isGuest ? "EXIT GUEST" : "SIGN OUT"}</Text></Pressable>
         </View>
 
-        <View style={styles.hero}>
-          <View style={styles.mascotHero}><KryptonMascot state={mascotState} /></View>
-          <Text style={styles.eyebrow}>YOUR INTELLIGENCE, YOUR CONTROL</Text>
-          <Text style={styles.title}>What can I help{"\n"}you build today?</Text>
-          <Text style={styles.subtitle}>Ask a question, explore an idea, or solve a problem.</Text>
-        </View>
+        {messages.length <= 1 ? (
+          <View style={styles.hero}>
+            <View style={styles.heroStatus}>
+              <View style={styles.onlineDot} />
+              <Text style={styles.eyebrow}>KRYPTON AI WORKSPACE</Text>
+              <Text style={styles.versionPill}>BETA</Text>
+            </View>
+            <Text style={styles.title}>What are we building today?</Text>
+            <Text style={styles.subtitle}>Ask anything. Turn ideas into action.</Text>
+            <View style={styles.promptRow}>
+              <Pressable onPress={() => setDraft("Help me build an app")} style={styles.promptChip}><Text style={styles.promptText}>＋  Build an app</Text></Pressable>
+              <Pressable onPress={() => setDraft("Explain this topic simply")} style={styles.promptChip}><Text style={styles.promptText}>✦  Learn something</Text></Pressable>
+            </View>
+          </View>
+        ) : null}
 
         {!historyReady ? <View style={styles.loadingRow}><ActivityIndicator color="#E7B84B" /><Text style={styles.muted}>Loading your conversations…</Text></View> : null}
         <FlatList
           style={styles.list}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.messages}
           data={messages}
           keyExtractor={(item) => item.id}
@@ -335,7 +345,12 @@ export default function HomeScreen() {
           )}
         />
         {providerLabel ? <Text style={styles.provider}>{providerLabel}</Text> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? (
+          <View style={styles.errorBanner}>
+            <View style={styles.errorDot} />
+            <Text style={styles.errorBannerText} numberOfLines={2}>{error}</Text>
+          </View>
+        ) : null}
         <View style={styles.composer}>
           <TextInput value={draft} onChangeText={setDraft} placeholder="Message KRYPTON…" placeholderTextColor="#95876B" multiline maxLength={8000} style={styles.input} editable={!busy} />
           <Pressable onPress={submit} disabled={busy || !draft.trim()} style={[styles.send, (busy || !draft.trim()) && styles.sendDisabled]}>
@@ -366,20 +381,25 @@ const styles = StyleSheet.create({
   guestButtonText: { color: "#F2D58A", fontSize: 12, fontWeight: "900", letterSpacing: 1.3 },
   guestHint: { color: "#82765F", fontSize: 10, textAlign: "center", marginTop: 7 },
   switchAuthText: { color: "#F2D58A", fontSize: 12 },
-  container: { flex: 1, paddingHorizontal: 18 },
+  container: { flex: 1, paddingHorizontal: 18, paddingBottom: 4 },
   header: { height: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#332A18" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   brand: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", letterSpacing: 2 },
   status: { color: "#A99B7D", fontSize: 9, letterSpacing: 1.6, marginTop: 3 },
   signOut: { padding: 9 },
   signOutText: { color: "#E7B84B", fontSize: 9, letterSpacing: 1, fontWeight: "800" },
-  hero: { paddingTop: 12, paddingBottom: 16 },
-  mascotHero: { alignItems: "center", marginBottom: 8 },
-  eyebrow: { color: "#E7B84B", fontSize: 9, letterSpacing: 2, fontWeight: "700" },
-  title: { color: "#FFF8E8", fontSize: 31, fontWeight: "800", lineHeight: 38, marginTop: 10 },
-  subtitle: { color: "#B9AD91", fontSize: 13, marginTop: 8 },
+  hero: { paddingTop: 18, paddingBottom: 14 },
+  heroStatus: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 9 },
+  onlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#A8D6A0", shadowColor: "#A8D6A0", shadowOpacity: 0.8, shadowRadius: 5 },
+  eyebrow: { color: "#D5B46D", fontSize: 9, letterSpacing: 1.8, fontWeight: "800" },
+  versionPill: { color: "#A99B7D", fontSize: 8, letterSpacing: 1, borderWidth: 1, borderColor: "#40351F", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  title: { color: "#FFF8E8", fontSize: 25, fontWeight: "800", lineHeight: 31, marginTop: 2 },
+  subtitle: { color: "#A99D86", fontSize: 12, marginTop: 6 },
+  promptRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  promptChip: { borderWidth: 1, borderColor: "#40351F", backgroundColor: "#12100C", paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12 },
+  promptText: { color: "#D8C69F", fontSize: 10, fontWeight: "700" },
   list: { flex: 1 },
-  messages: { gap: 12, paddingVertical: 12 },
+  messages: { gap: 12, paddingVertical: 12, flexGrow: 1 },
   bubble: { borderRadius: 17, padding: 14, maxWidth: "94%" },
   aiBubble: { alignSelf: "flex-start", backgroundColor: "#15130E", borderWidth: 1, borderColor: "#3B321F" },
   userBubble: { alignSelf: "flex-end", backgroundColor: "#3B2B12" },
@@ -387,12 +407,15 @@ const styles = StyleSheet.create({
   message: { color: "#FFF4D6", fontSize: 14, lineHeight: 21 },
   speak: { alignSelf: "flex-start", marginTop: 10, paddingVertical: 5 },
   speakText: { color: "#F2D58A", fontSize: 10, letterSpacing: 1, fontWeight: "700" },
-  composer: { minHeight: 58, maxHeight: 130, flexDirection: "row", alignItems: "center", backgroundColor: "#15130E", borderColor: "#554321", borderWidth: 1, borderRadius: 18, paddingLeft: 14, paddingRight: 7, marginTop: 8 },
+  composer: { minHeight: 58, maxHeight: 130, flexDirection: "row", alignItems: "center", backgroundColor: "#14120E", borderColor: "#5B4828", borderWidth: 1, borderRadius: 18, paddingLeft: 15, paddingRight: 7, marginTop: 8, marginBottom: 2 },
   input: { flex: 1, color: "#FFFFFF", fontSize: 14, paddingTop: 12, paddingBottom: 12, maxHeight: 110 },
   send: { width: 43, height: 43, borderRadius: 14, backgroundColor: "#B8892E", alignItems: "center", justifyContent: "center" },
   sendDisabled: { opacity: 0.4 },
   sendText: { color: "#FFFFFF", fontSize: 25, fontWeight: "700", marginTop: -3 },
   error: { color: "#FF9B83", fontSize: 12, marginTop: 8 },
+  errorBanner: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#21150F", borderWidth: 1, borderColor: "#543025", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7, marginTop: 6 },
+  errorDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#F09A7E" },
+  errorBannerText: { flex: 1, color: "#E7A18A", fontSize: 10, lineHeight: 14 },
   notice: { color: "#B9D99A", fontSize: 12, marginTop: 12, textAlign: "center" },
   provider: { color: "#A99B7D", fontSize: 9, marginTop: 4, letterSpacing: 1 },
   loadingRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
